@@ -31,6 +31,11 @@ class RiskAgent:
         if trade.units <= 0 or trade.price <= 0 or turnover_used < 0:
             return False, "invalid order fields"
 
+        # Reject unexpected ledger keys before any downstream code assumes
+        # that every holding key is a known asset enum.
+        if any(not isinstance(asset, Asset) for asset in portfolio.units):
+            return False, "unsupported asset key in portfolio ledger"
+
         # Validate the complete mark set and ledger before market_value() can
         # index prices or perform arithmetic on untrusted account state.
         for asset in Asset:
