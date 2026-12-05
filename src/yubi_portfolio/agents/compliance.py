@@ -5,6 +5,10 @@ import math
 from ..models import Asset, ClientMandate, ComplianceDecision, Portfolio, Trade
 
 
+def _finite_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
 class ComplianceAgent:
     """Independent, fail-closed mandate and suitability gate."""
 
@@ -21,12 +25,12 @@ class ComplianceAgent:
             return ComplianceDecision(False, "asset is not authorized by mandate")
         if trade.side not in {"BUY", "SELL"}:
             return ComplianceDecision(False, "invalid order side")
-        if not all(math.isfinite(value) for value in (trade.units, trade.price)):
-            return ComplianceDecision(False, "non-finite order fields")
+        if not _finite_number(trade.units) or not _finite_number(trade.price):
+            return ComplianceDecision(False, "non-finite or non-numeric order fields")
         if trade.units <= 0 or trade.price <= 0:
             return ComplianceDecision(False, "invalid order fields")
         market_price = prices.get(trade.asset)
-        if market_price is None or not math.isfinite(market_price) or market_price != trade.price:
+        if not _finite_number(market_price) or market_price <= 0 or market_price != trade.price:
             return ComplianceDecision(False, "stale or invalid execution price")
         if trade.side == "BUY" and mandate.target_weights.get(trade.asset, 0.0) <= 0:
             return ComplianceDecision(False, "buy is unsuitable for a zero-target asset")
