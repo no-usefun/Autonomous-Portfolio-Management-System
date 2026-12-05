@@ -90,8 +90,19 @@ class PortfolioOrchestrator:
                         })
                         continue
 
-                    # Invariant failure is a fatal system defect, not an ordinary
-                    # rejected order. Do not catch it after the portfolio is mutated.
+                    # A post-fill audit independently verifies that the executed
+                    # order left the account within the applicable mandate controls.
+                    post_fill = self.compliance.audit_execution(mandate, portfolio, trade, prices)
+                    if not post_fill.approved:
+                        actual_breaches += 1
+                        audit.append({
+                            "month": month, "client": mandate.client_id, "asset": trade.asset.value,
+                            "status": "executed_compliance_breach", "reason": post_fill.reason,
+                            "side": trade.side, "units": round(trade.units, 8),
+                            "price": round(trade.price, 6),
+                        })
+
+                    # Accounting invariant failures remain fatal system defects.
                     assert_portfolio_invariants(mandate, portfolio, prices)
                     approved += 1
                     monthly_turnover[mandate.client_id] += trade.notional
