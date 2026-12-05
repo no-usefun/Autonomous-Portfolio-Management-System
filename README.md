@@ -44,7 +44,7 @@ Risk controls such as cash-floor and concentration checks are pre-trade policy c
 
 ## Reproducible benchmark
 
-The `make benchmark` command runs 50 clients over 24 months for seeds 41–45 and reports runtime, AUM, order counts, compliance outcomes, maximum drawdown, annualized volatility, and Sharpe ratio. It also prints Python and platform details. Benchmark results depend on the execution environment and should be copied into the submission report only with that environment recorded.
+The `make benchmark` command runs 50 clients over 24 months for seeds 41–45 and reports runtime, AUM, order counts, gross turnover, compliance outcomes, maximum drawdown, annualized volatility, and Sharpe ratio. It also runs a 500-client, 24-month (10×) scale check and prints Python and platform details. CI additionally verifies `make run` and builds/runs the Docker image. Benchmark results depend on the execution environment and should be copied into the submission report only with that environment recorded.
 
 ## Scope and limitations
 
