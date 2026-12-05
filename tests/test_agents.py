@@ -198,3 +198,21 @@ def test_risk_rejects_missing_market_mark_without_raising():
     valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
     assert not valid
     assert "market price" in reason
+
+
+def test_risk_rejects_unknown_portfolio_ledger_key():
+    mandate, portfolio, prices = setup_case()
+    portfolio.units["UNLISTED_ASSET"] = 1.0
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "tampered ledger")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid
+    assert "asset key" in reason
+
+
+def test_post_fill_audit_rejects_unknown_portfolio_ledger_key():
+    mandate, portfolio, prices = setup_case()
+    portfolio.units["UNLISTED_ASSET"] = 1.0
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "tampered ledger")
+    decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
+    assert not decision.approved
+    assert "asset key" in decision.reason
