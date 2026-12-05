@@ -71,6 +71,60 @@ def test_compliance_rejects_stale_price():
     assert ComplianceAgent().review(mandate, portfolio, trade, prices).approved is False
 
 
+def test_post_fill_audit_detects_cash_reserve_breach():
+    mandate = ClientMandate(
+        client_id="CLIENT-AUDIT",
+        risk_profile="balanced",
+        target_weights={
+            Asset.EQUITY: 0.45,
+            Asset.BONDS: 0.30,
+            Asset.GOLD: 0.10,
+            Asset.CASH: 0.15,
+        },
+        max_single_asset_weight=0.65,
+        min_cash_weight=0.15,
+    )
+    portfolio = Portfolio(mandate.client_id, 1_400.0)
+    portfolio.units[Asset.EQUITY] = 60.0
+    portfolio.units[Asset.BONDS] = 20.0
+    prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
+    trade = Trade(mandate.client_id, Asset.BONDS, "BUY", 6.0, 100.0, "audit cash floor")
+
+    ExecutionAgent().execute(portfolio, trade)
+    decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
+
+    assert not decision.approved
+    assert "cash reserve" in decision.reason
+
+
+def test_post_fill_audit_accepts_compliant_execution():
+    mandate, portfolio, prices = setup_case()
+    portfolio.cash = 8_000.0
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 10.0, 100.0, "compliant fill")
+
+    ExecutionAgent().execute(portfolio, trade)
+    decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
+
+    assert decision.approved
+
+
+def test_orchestrator_counts_post_fill_compliance_breaches(monkeypatch):
+    from yubi_portfolio.models import ComplianceDecision
+
+    orchestrator = PortfolioOrchestrator(seed=13)
+    monkeypatch.setattr(
+        orchestrator.compliance,
+        "audit_execution",
+        lambda mandate, portfolio, trade, prices: ComplianceDecision(False, "injected audit failure"),
+    )
+
+    report = orchestrator.run(clients=1, months=1)
+
+    assert report.approved_trades > 0
+    assert report.compliance_breaches == report.approved_trades
+    assert any(event["status"] == "executed_compliance_breach" for event in report.audit_log)
+
+
 def test_risk_rejects_invalid_side_and_zero_quantity():
     mandate, portfolio, prices = setup_case()
     invalid_side = Trade(mandate.client_id, Asset.EQUITY, "HOLD", 1.0, 100.0, "invalid")
