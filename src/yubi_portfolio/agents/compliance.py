@@ -63,6 +63,8 @@ class ComplianceAgent:
             return ComplianceDecision(False, "post-fill stale or invalid execution price")
 
         for asset, units in portfolio.units.items():
+            if not isinstance(asset, Asset):
+                return ComplianceDecision(False, "post-fill unsupported asset key in portfolio ledger")
             if not _finite_number(units) or units < -1e-10:
                 return ComplianceDecision(False, f"post-fill invalid or short position in {asset.value}")
             if asset != Asset.CASH and units > 1e-10 and asset not in mandate.target_weights:
