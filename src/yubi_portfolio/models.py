@@ -129,3 +129,4 @@ class SimulationReport:
     compliance_preventions: int = 0
     audit_log: list[dict] = field(default_factory=list)
     monthly_aum: list[float] = field(default_factory=list)
+    total_traded_notional: float = 0.0
