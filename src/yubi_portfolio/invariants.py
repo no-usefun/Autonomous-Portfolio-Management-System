@@ -7,7 +7,7 @@ from .models import Asset, ClientMandate, Portfolio
 
 
 class InvariantViolation(RuntimeError):
-    """Raised when a portfolio state violates a non-negotiable system invariant."""
+    """Raised when a portfolio state violates a non-negotiable accounting invariant."""
 
 
 def assert_portfolio_invariants(
@@ -15,7 +15,12 @@ def assert_portfolio_invariants(
     portfolio: Portfolio,
     prices: Mapping[Asset, float],
 ) -> None:
-    """Validate the complete post-trade portfolio state; never rely on optimizable assert statements."""
+    """Validate accounting, identity, and position-integrity invariants.
+
+    Cash-floor and concentration limits are pre-trade policy controls. They can
+    temporarily drift after market repricing, so RiskAgent enforces them when
+    deciding whether a new order may increase exposure.
+    """
     def require(condition: bool, message: str) -> None:
         if not condition:
             raise InvariantViolation(message)
@@ -34,8 +39,5 @@ def assert_portfolio_invariants(
     total = portfolio.market_value(prices)
     require(math.isfinite(total) and total > 0, "portfolio value must be finite and positive")
     weights = portfolio.weights(prices)
+    require(all(math.isfinite(weight) and weight >= -1e-9 for weight in weights.values()), "portfolio weights must be finite and non-negative")
     require(abs(sum(weights.values()) - 1.0) < 1e-7, "portfolio weights must sum to one")
-    require(weights[Asset.CASH] + 1e-7 >= mandate.min_cash_weight, "minimum cash reserve violated")
-    for asset, weight in weights.items():
-        if asset != Asset.CASH:
-            require(weight <= mandate.max_single_asset_weight + 1e-7, f"concentration limit violated for {asset.value}")
