@@ -47,6 +47,7 @@ def summarize_seed(seed: int) -> dict[str, float | int]:
         "compliance_preventions": report.compliance_preventions,
         "executed_compliance_breaches": report.compliance_breaches,
         "unsuitable_trades_prevented": report.unsuitable_trades,
+        "gross_traded_notional_to_initial_aum": round(report.total_traded_notional / report.initial_aum, 6),
         "max_client_drawdown": round(report.max_observed_drawdown, 6),
         "aggregate_aum_max_drawdown": round(max_drawdown([report.initial_aum, *report.monthly_aum]), 6),
         "aggregate_annualized_volatility": round(annualized_volatility, 6),
@@ -58,6 +59,11 @@ def main() -> None:
     seeds = [41, 42, 43, 44, 45]
     results = [summarize_seed(seed) for seed in seeds]
     runtimes = [float(item["runtime_seconds"]) for item in results]
+
+    scale_started = time.perf_counter()
+    scale_report = PortfolioOrchestrator(seed=41).run(clients=500, months=24)
+    scale_runtime = time.perf_counter() - scale_started
+
     payload = {
         "environment": {
             "python": sys.version.split()[0],
@@ -78,6 +84,14 @@ def main() -> None:
             "all_runs_zero_executed_compliance_breaches": all(
                 item["executed_compliance_breaches"] == 0 for item in results
             ),
+        },
+        "ten_x_scale_check": {
+            "clients": scale_report.clients,
+            "months": scale_report.months,
+            "runtime_seconds": round(scale_runtime, 6),
+            "approved_trades": scale_report.approved_trades,
+            "rejected_trades": scale_report.rejected_trades,
+            "executed_compliance_breaches": scale_report.compliance_breaches,
         },
         "runs": results,
     }
