@@ -125,6 +125,43 @@ def test_orchestrator_counts_post_fill_compliance_breaches(monkeypatch):
     assert any(event["status"] == "executed_compliance_breach" for event in report.audit_log)
 
 
+
+def test_post_fill_audit_rejects_buy_in_zero_target_asset():
+    mandate = ClientMandate(
+        client_id="CLIENT-ZERO",
+        risk_profile="balanced",
+        target_weights={
+            Asset.EQUITY: 0.45,
+            Asset.BONDS: 0.30,
+            Asset.GOLD: 0.0,
+            Asset.CASH: 0.25,
+        },
+        max_single_asset_weight=0.65,
+        min_cash_weight=0.25,
+    )
+    portfolio = Portfolio(mandate.client_id, 9_900.0)
+    prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
+    trade = Trade(mandate.client_id, Asset.GOLD, "BUY", 1.0, 100.0, "zero target")
+
+    ExecutionAgent().execute(portfolio, trade)
+    decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
+
+    assert not decision.approved
+    assert "zero-target" in decision.reason
+
+
+def test_post_fill_audit_rejects_missing_market_mark():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "missing mark")
+    ExecutionAgent().execute(portfolio, trade)
+    del prices[Asset.GOLD]
+
+    decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
+
+    assert not decision.approved
+    assert "market price" in decision.reason
+
+
 def test_risk_rejects_invalid_side_and_zero_quantity():
     mandate, portfolio, prices = setup_case()
     invalid_side = Trade(mandate.client_id, Asset.EQUITY, "HOLD", 1.0, 100.0, "invalid")
