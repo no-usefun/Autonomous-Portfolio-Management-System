@@ -77,3 +77,14 @@ def test_invariant_rejects_missing_market_mark_as_invariant_violation():
     prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.CASH: 1.0}
     with pytest.raises(InvariantViolation, match="invalid price"):
         assert_portfolio_invariants(mandate, portfolio, prices)
+
+
+def test_invariant_rejects_unknown_portfolio_ledger_key():
+    mandate = ClientMandate("C-8", "balanced", {
+        Asset.EQUITY: 0.45, Asset.BONDS: 0.30, Asset.GOLD: 0.10, Asset.CASH: 0.15
+    })
+    portfolio = Portfolio("C-8", 1_000.0)
+    portfolio.units["UNLISTED_ASSET"] = 1.0
+    prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
+    with pytest.raises(InvariantViolation, match="asset key"):
+        assert_portfolio_invariants(mandate, portfolio, prices)
