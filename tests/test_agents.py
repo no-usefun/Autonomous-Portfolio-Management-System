@@ -4,7 +4,7 @@ import pytest
 
 from yubi_portfolio.agents import ComplianceAgent, ExecutionAgent, RiskAgent
 from yubi_portfolio.engine import PortfolioOrchestrator
-from yubi_portfolio.models import Asset, Portfolio, Trade
+from yubi_portfolio.models import Asset, ClientMandate, Portfolio, Trade
 
 
 def setup_case():
@@ -87,13 +87,25 @@ def test_risk_rejects_nan_and_infinite_orders():
 
 
 def test_risk_enforces_minimum_cash_reserve():
-    mandate, portfolio, prices = setup_case()
-    # Existing positions remain within the concentration ceiling. This bond
-    # purchase leaves 14% cash, below the balanced mandate's 15% cash floor,
-    # while staying below the monthly turnover limit.
-    portfolio.cash = 2_000.0
+    # Set the cash floor explicitly: the production default is 3%, whereas
+    # this test is verifying rejection against a 15% client-specific floor.
+    mandate = ClientMandate(
+        client_id="CLIENT-TEST",
+        risk_profile="balanced",
+        target_weights={
+            Asset.EQUITY: 0.45,
+            Asset.BONDS: 0.30,
+            Asset.GOLD: 0.10,
+            Asset.CASH: 0.15,
+        },
+        max_single_asset_weight=0.65,
+        min_cash_weight=0.15,
+    )
+    portfolio = Portfolio(mandate.client_id, 2_000.0)
     portfolio.units[Asset.EQUITY] = 60.0
     portfolio.units[Asset.BONDS] = 20.0
+    prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
+    # The purchase leaves 14% cash, below the explicitly configured 15% floor.
     trade = Trade(mandate.client_id, Asset.BONDS, "BUY", 6.0, 100.0, "cash floor")
     valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
     assert not valid and "cash reserve" in reason
