@@ -5,6 +5,10 @@ import math
 from ..models import Asset, ClientMandate, Portfolio, Trade
 
 
+def _finite_number(value: object) -> bool:
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
 class RiskAgent:
     """Fail-closed pre-trade controls evaluated against the latest account state."""
 
@@ -22,19 +26,19 @@ class RiskAgent:
             return False, "unauthorized asset"
         if trade.side not in {"BUY", "SELL"}:
             return False, "invalid order side"
-        if not all(math.isfinite(value) for value in (trade.units, trade.price, turnover_used)):
-            return False, "non-finite order or turnover value"
+        if not all(_finite_number(value) for value in (trade.units, trade.price, turnover_used)):
+            return False, "non-finite or non-numeric order/turnover value"
         if trade.units <= 0 or trade.price <= 0 or turnover_used < 0:
             return False, "invalid order fields"
         market_price = prices.get(trade.asset)
-        if market_price is None or not math.isfinite(market_price) or market_price <= 0 or market_price != trade.price:
+        if not _finite_number(market_price) or market_price <= 0 or market_price != trade.price:
             return False, "stale or invalid execution price"
 
         notional = trade.units * trade.price
-        if not math.isfinite(notional):
+        if not _finite_number(notional):
             return False, "invalid order notional"
         total = portfolio.market_value(prices)
-        if total <= 0 or not math.isfinite(total):
+        if not _finite_number(total) or total <= 0:
             return False, "invalid portfolio value"
         if turnover_used + notional > total * mandate.max_monthly_turnover + 1e-7:
             return False, "monthly turnover limit exceeded"
@@ -43,8 +47,7 @@ class RiskAgent:
             projected_cash = portfolio.cash - notional
             if projected_cash < -1e-7:
                 return False, "insufficient cash"
-            projected_cash_weight = projected_cash / total
-            if projected_cash_weight + 1e-7 < mandate.min_cash_weight:
+            if projected_cash / total + 1e-7 < mandate.min_cash_weight:
                 return False, "minimum cash reserve would be breached"
             projected_value = (portfolio.units.get(trade.asset, 0.0) + trade.units) * market_price
             if projected_value / total > mandate.max_single_asset_weight + 1e-7:
