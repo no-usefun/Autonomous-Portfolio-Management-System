@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 from yubi_portfolio.agents import ComplianceAgent, ExecutionAgent, RiskAgent
@@ -6,7 +8,7 @@ from yubi_portfolio.models import Asset, Portfolio, Trade
 
 
 def setup_case():
-    mandate = PortfolioOrchestrator.create_mandates(1)[0]
+    mandate = PortfolioOrchestrator.create_mandates(2)[0]
     portfolio = Portfolio(mandate.client_id, 10_000.0)
     prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
     return mandate, portfolio, prices
@@ -36,11 +38,11 @@ def test_execution_is_atomic_on_insufficient_cash():
 
 def test_simulation_runs_50_clients_24_months_without_breaches():
     report = PortfolioOrchestrator(seed=7).run(50, 24)
-    assert report.clients == 50
-    assert report.months == 24
+    assert report.clients == 50 and report.months == 24
     assert report.compliance_breaches == 0
     assert report.unsuitable_trades == 0
-    assert len(report.client_values) == 50
+    assert report.compliance_preventions == 0
+    assert len(report.final_portfolios) == 50
     assert all(value > 0 for value in report.client_values.values())
 
 
@@ -75,3 +77,34 @@ def test_risk_rejects_invalid_side_and_zero_quantity():
     zero_quantity = Trade(mandate.client_id, Asset.EQUITY, "BUY", 0.0, 100.0, "invalid")
     assert RiskAgent().validate(mandate, portfolio, invalid_side, prices)[0] is False
     assert RiskAgent().validate(mandate, portfolio, zero_quantity, prices)[0] is False
+
+
+def test_risk_rejects_nan_and_infinite_orders():
+    mandate, portfolio, prices = setup_case()
+    for units in (math.nan, math.inf):
+        trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", units, 100.0, "non-finite")
+        assert not RiskAgent().validate(mandate, portfolio, trade, prices)[0]
+
+
+def test_risk_enforces_minimum_cash_reserve():
+    mandate, portfolio, prices = setup_case()
+    # Buying this amount leaves only 2% cash, below this client's 20% floor.
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 80.0, 100.0, "cash floor")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid and "cash reserve" in reason
+
+
+def test_risk_enforces_turnover_across_multiple_orders():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 20.0, 100.0, "turnover")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices, turnover_used=2_000.0)
+    assert not valid and "turnover" in reason
+
+
+def test_execution_rejects_non_finite_without_mutation():
+    mandate, portfolio, prices = setup_case()
+    before = (portfolio.cash, dict(portfolio.units))
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", math.nan, 100.0, "nan")
+    with pytest.raises(ValueError):
+        ExecutionAgent().execute(portfolio, trade)
+    assert (portfolio.cash, portfolio.units) == before
