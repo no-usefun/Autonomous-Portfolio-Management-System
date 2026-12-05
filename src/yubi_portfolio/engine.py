@@ -114,6 +114,10 @@ class PortfolioOrchestrator:
                         "status": "filled", "side": trade.side, "units": round(trade.units, 8),
                         "price": round(trade.price, 6), "reason": trade.reason,
                     })
+                    if not post_fill.approved:
+                        # Freeze further orders for this account after any
+                        # executed breach; retain the fill and its audit trail.
+                        break
 
                 assert_portfolio_invariants(mandate, portfolio, prices)
 
