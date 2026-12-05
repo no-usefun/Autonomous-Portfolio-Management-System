@@ -33,42 +33,85 @@ class PortfolioOrchestrator:
         if clients <= 0 or months <= 0 or capital_per_client <= 0:
             raise ValueError("clients, months, and capital must be positive")
         mandates = self.create_mandates(clients)
-        portfolios = {m.client_id: Portfolio(m.client_id, capital_per_client, peak_value=capital_per_client) for m in mandates}
+        portfolios = {
+            mandate.client_id: Portfolio(mandate.client_id, capital_per_client, peak_value=capital_per_client)
+            for mandate in mandates
+        }
         initial_aum = capital_per_client * clients
-        approved = rejected = breaches = unsuitable = 0
+        approved = rejected = actual_breaches = unsuitable = prevented = 0
         max_drawdown = 0.0
         audit: list[dict] = []
+
         for month in range(1, months + 1):
             snapshot = self.market.next(month)
             prices = dict(snapshot.prices)
+            monthly_turnover = {mandate.client_id: 0.0 for mandate in mandates}
             for mandate in mandates:
                 portfolio = portfolios[mandate.client_id]
                 current_value = portfolio.market_value(prices)
                 portfolio.peak_value = max(portfolio.peak_value, current_value)
                 drawdown = max(0.0, 1.0 - current_value / portfolio.peak_value) if portfolio.peak_value else 0.0
                 max_drawdown = max(max_drawdown, drawdown)
+
                 for trade in self.allocation.propose(mandate, portfolio, prices, month):
-                    valid, risk_reason = self.risk.validate(mandate, portfolio, trade, prices)
+                    valid, risk_reason = self.risk.validate(
+                        mandate, portfolio, trade, prices, monthly_turnover[mandate.client_id]
+                    )
                     if not valid:
                         rejected += 1
-                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "risk_rejected", "reason": risk_reason})
+                        audit.append({
+                            "month": month, "client": mandate.client_id, "asset": trade.asset.value,
+                            "status": "risk_rejected", "reason": risk_reason,
+                        })
                         continue
+
                     decision = self.compliance.review(mandate, portfolio, trade, prices)
                     if not decision.approved:
-                        breaches += 1
-                        unsuitable += 1
                         rejected += 1
-                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "compliance_rejected", "reason": decision.reason})
+                        prevented += 1
+                        unsuitable += 1
+                        audit.append({
+                            "month": month, "client": mandate.client_id, "asset": trade.asset.value,
+                            "status": "compliance_prevented", "reason": decision.reason,
+                        })
                         continue
+
                     try:
                         self.execution.execute(portfolio, trade)
-                    except ValueError as exc:
+                        assert_portfolio_invariants(mandate, portfolio, prices)
+                    except (ValueError, RuntimeError) as exc:
                         rejected += 1
-                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "execution_rejected", "reason": str(exc)})
+                        audit.append({
+                            "month": month, "client": mandate.client_id, "asset": trade.asset.value,
+                            "status": "execution_rejected", "reason": str(exc),
+                        })
                         continue
+
                     approved += 1
-                    audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "filled", "side": trade.side, "units": round(trade.units, 8), "price": round(trade.price, 6), "reason": trade.reason})
+                    monthly_turnover[mandate.client_id] += trade.notional
+                    audit.append({
+                        "month": month, "client": mandate.client_id, "asset": trade.asset.value,
+                        "status": "filled", "side": trade.side, "units": round(trade.units, 8),
+                        "price": round(trade.price, 6), "reason": trade.reason,
+                    })
+
                 assert_portfolio_invariants(mandate, portfolio, prices)
+
         final_prices = dict(self.market.prices)
-        final_values = {cid: p.market_value(final_prices) for cid, p in portfolios.items()}
-        return SimulationReport(months, clients, initial_aum, sum(final_values.values()), approved, rejected, breaches, unsuitable, max_drawdown, final_values, audit)
+        final_values = {client_id: portfolio.market_value(final_prices) for client_id, portfolio in portfolios.items()}
+        return SimulationReport(
+            months=months,
+            clients=clients,
+            initial_aum=initial_aum,
+            final_aum=sum(final_values.values()),
+            approved_trades=approved,
+            rejected_trades=rejected,
+            compliance_breaches=actual_breaches,
+            unsuitable_trades=unsuitable,
+            max_observed_drawdown=max_drawdown,
+            client_values=final_values,
+            final_portfolios=portfolios,
+            final_prices=final_prices,
+            compliance_preventions=prevented,
+            audit_log=audit,
+        )
