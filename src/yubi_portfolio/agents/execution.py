@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from ..models import Portfolio, Trade
+from ..models import Asset, Portfolio, Trade
 
 
 class ExecutionAgent:
@@ -11,6 +11,8 @@ class ExecutionAgent:
     def execute(self, portfolio: Portfolio, trade: Trade) -> None:
         if trade.client_id != portfolio.client_id:
             raise ValueError("client/portfolio identity mismatch")
+        if not isinstance(trade.asset, Asset) or trade.asset == Asset.CASH:
+            raise ValueError("unsupported execution asset")
         if not all(math.isfinite(value) for value in (trade.units, trade.price)):
             raise ValueError("non-finite trade values")
         if trade.units <= 0 or trade.price <= 0 or trade.side not in {"BUY", "SELL"}:
@@ -33,6 +35,5 @@ class ExecutionAgent:
 
         if not math.isfinite(new_cash) or not math.isfinite(new_units):
             raise ValueError("execution would produce non-finite portfolio state")
-        # Mutate only after every validation has succeeded.
         portfolio.cash = new_cash
         portfolio.units[trade.asset] = new_units
