@@ -1,0 +1,74 @@
+from __future__ import annotations
+
+from .agents import AllocationAgent, ComplianceAgent, ExecutionAgent, RiskAgent
+from .invariants import assert_portfolio_invariants
+from .market import MarketSimulator
+from .models import Asset, ClientMandate, Portfolio, SimulationReport
+
+
+class PortfolioOrchestrator:
+    """Coordinates independent client books through a sequential monthly cycle."""
+
+    def __init__(self, seed: int = 41) -> None:
+        self.market = MarketSimulator(seed)
+        self.allocation = AllocationAgent()
+        self.risk = RiskAgent()
+        self.compliance = ComplianceAgent()
+        self.execution = ExecutionAgent()
+
+    @staticmethod
+    def create_mandates(count: int) -> list[ClientMandate]:
+        profiles = [
+            ("conservative", {Asset.EQUITY: 0.25, Asset.BONDS: 0.45, Asset.GOLD: 0.10, Asset.CASH: 0.20}, 0.55),
+            ("balanced", {Asset.EQUITY: 0.45, Asset.BONDS: 0.30, Asset.GOLD: 0.10, Asset.CASH: 0.15}, 0.65),
+            ("growth", {Asset.EQUITY: 0.65, Asset.BONDS: 0.15, Asset.GOLD: 0.10, Asset.CASH: 0.10}, 0.70),
+        ]
+        mandates = []
+        for i in range(count):
+            profile, weights, concentration = profiles[i % len(profiles)]
+            mandates.append(ClientMandate(f"CLIENT-{i + 1:03d}", profile, weights, max_single_asset_weight=concentration))
+        return mandates
+
+    def run(self, clients: int = 50, months: int = 24, capital_per_client: float = 100_000.0) -> SimulationReport:
+        if clients <= 0 or months <= 0 or capital_per_client <= 0:
+            raise ValueError("clients, months, and capital must be positive")
+        mandates = self.create_mandates(clients)
+        portfolios = {m.client_id: Portfolio(m.client_id, capital_per_client, peak_value=capital_per_client) for m in mandates}
+        initial_aum = capital_per_client * clients
+        approved = rejected = breaches = unsuitable = 0
+        max_drawdown = 0.0
+        audit: list[dict] = []
+        for month in range(1, months + 1):
+            snapshot = self.market.next(month)
+            prices = dict(snapshot.prices)
+            for mandate in mandates:
+                portfolio = portfolios[mandate.client_id]
+                current_value = portfolio.market_value(prices)
+                portfolio.peak_value = max(portfolio.peak_value, current_value)
+                drawdown = max(0.0, 1.0 - current_value / portfolio.peak_value) if portfolio.peak_value else 0.0
+                max_drawdown = max(max_drawdown, drawdown)
+                for trade in self.allocation.propose(mandate, portfolio, prices, month):
+                    valid, risk_reason = self.risk.validate(mandate, portfolio, trade, prices)
+                    if not valid:
+                        rejected += 1
+                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "risk_rejected", "reason": risk_reason})
+                        continue
+                    decision = self.compliance.review(mandate, portfolio, trade, prices)
+                    if not decision.approved:
+                        breaches += 1
+                        unsuitable += 1
+                        rejected += 1
+                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "compliance_rejected", "reason": decision.reason})
+                        continue
+                    try:
+                        self.execution.execute(portfolio, trade)
+                    except ValueError as exc:
+                        rejected += 1
+                        audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "execution_rejected", "reason": str(exc)})
+                        continue
+                    approved += 1
+                    audit.append({"month": month, "client": mandate.client_id, "asset": trade.asset.value, "status": "filled", "side": trade.side, "units": round(trade.units, 8), "price": round(trade.price, 6), "reason": trade.reason})
+                assert_portfolio_invariants(mandate, portfolio, prices)
+        final_prices = dict(self.market.prices)
+        final_values = {cid: p.market_value(final_prices) for cid, p in portfolios.items()}
+        return SimulationReport(months, clients, initial_aum, sum(final_values.values()), approved, rejected, breaches, unsuitable, max_drawdown, final_values, audit)

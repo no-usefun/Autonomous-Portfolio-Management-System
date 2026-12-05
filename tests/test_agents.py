@@ -1,0 +1,77 @@
+import pytest
+
+from yubi_portfolio.agents import ComplianceAgent, ExecutionAgent, RiskAgent
+from yubi_portfolio.engine import PortfolioOrchestrator
+from yubi_portfolio.models import Asset, Portfolio, Trade
+
+
+def setup_case():
+    mandate = PortfolioOrchestrator.create_mandates(1)[0]
+    portfolio = Portfolio(mandate.client_id, 10_000.0)
+    prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
+    return mandate, portfolio, prices
+
+
+def test_no_short_selling():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.EQUITY, "SELL", 1.0, 100.0, "test")
+    assert RiskAgent().validate(mandate, portfolio, trade, prices)[0] is False
+    assert ComplianceAgent().review(mandate, portfolio, trade, prices).approved is False
+
+
+def test_buy_cannot_overdraw_cash():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 101.0, 100.0, "test")
+    assert RiskAgent().validate(mandate, portfolio, trade, prices)[0] is False
+
+
+def test_execution_is_atomic_on_insufficient_cash():
+    mandate, portfolio, prices = setup_case()
+    before = (portfolio.cash, dict(portfolio.units))
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 101.0, 100.0, "test")
+    with pytest.raises(ValueError):
+        ExecutionAgent().execute(portfolio, trade)
+    assert (portfolio.cash, portfolio.units) == before
+
+
+def test_simulation_runs_50_clients_24_months_without_breaches():
+    report = PortfolioOrchestrator(seed=7).run(50, 24)
+    assert report.clients == 50
+    assert report.months == 24
+    assert report.compliance_breaches == 0
+    assert report.unsuitable_trades == 0
+    assert len(report.client_values) == 50
+    assert all(value > 0 for value in report.client_values.values())
+
+
+def test_seeded_run_is_deterministic():
+    a = PortfolioOrchestrator(seed=99).run(3, 6)
+    b = PortfolioOrchestrator(seed=99).run(3, 6)
+    assert a.final_aum == pytest.approx(b.final_aum)
+    assert a.approved_trades == b.approved_trades
+
+
+def test_compliance_rejects_cross_client_trade():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade("CLIENT-OTHER", Asset.EQUITY, "BUY", 1.0, 100.0, "tampered identity")
+    assert ComplianceAgent().review(mandate, portfolio, trade, prices).approved is False
+
+
+def test_compliance_rejects_unknown_asset():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.CASH, "BUY", 1.0, 1.0, "cash is not traded")
+    assert ComplianceAgent().review(mandate, portfolio, trade, prices).approved is False
+
+
+def test_compliance_rejects_stale_price():
+    mandate, portfolio, prices = setup_case()
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 99.0, "stale price")
+    assert ComplianceAgent().review(mandate, portfolio, trade, prices).approved is False
+
+
+def test_risk_rejects_invalid_side_and_zero_quantity():
+    mandate, portfolio, prices = setup_case()
+    invalid_side = Trade(mandate.client_id, Asset.EQUITY, "HOLD", 1.0, 100.0, "invalid")
+    zero_quantity = Trade(mandate.client_id, Asset.EQUITY, "BUY", 0.0, 100.0, "invalid")
+    assert RiskAgent().validate(mandate, portfolio, invalid_side, prices)[0] is False
+    assert RiskAgent().validate(mandate, portfolio, zero_quantity, prices)[0] is False
