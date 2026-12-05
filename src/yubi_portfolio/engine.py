@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 from .agents import AllocationAgent, ComplianceAgent, ExecutionAgent, RiskAgent
 from .invariants import assert_portfolio_invariants
 from .market import MarketSimulator
@@ -30,11 +32,13 @@ class PortfolioOrchestrator:
         return mandates
 
     def run(self, clients: int = 50, months: int = 24, capital_per_client: float = 100_000.0) -> SimulationReport:
-        if clients <= 0 or months <= 0 or capital_per_client <= 0:
-            raise ValueError("clients, months, and capital must be positive")
+        if not isinstance(clients, int) or not isinstance(months, int) or clients <= 0 or months <= 0:
+            raise ValueError("clients and months must be positive integers")
+        if not isinstance(capital_per_client, (int, float)) or not math.isfinite(capital_per_client) or capital_per_client <= 0:
+            raise ValueError("capital_per_client must be finite and positive")
         mandates = self.create_mandates(clients)
         portfolios = {
-            mandate.client_id: Portfolio(mandate.client_id, capital_per_client, peak_value=capital_per_client)
+            mandate.client_id: Portfolio(mandate.client_id, float(capital_per_client), peak_value=float(capital_per_client))
             for mandate in mandates
         }
         initial_aum = capital_per_client * clients
@@ -86,7 +90,7 @@ class PortfolioOrchestrator:
                         })
                         continue
 
-                    # An invariant failure is a fatal system defect, not an ordinary
+                    # Invariant failure is a fatal system defect, not an ordinary
                     # rejected order. Do not catch it after the portfolio is mutated.
                     assert_portfolio_invariants(mandate, portfolio, prices)
                     approved += 1
