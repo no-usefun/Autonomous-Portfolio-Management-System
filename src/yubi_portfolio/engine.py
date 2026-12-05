@@ -46,6 +46,7 @@ class PortfolioOrchestrator:
         max_drawdown = 0.0
         audit: list[dict] = []
         monthly_aum: list[float] = []
+        total_traded_notional = 0.0
 
         for month in range(1, months + 1):
             snapshot = self.market.next(month)
@@ -107,6 +108,7 @@ class PortfolioOrchestrator:
                     assert_portfolio_invariants(mandate, portfolio, prices)
                     approved += 1
                     monthly_turnover[mandate.client_id] += trade.notional
+                    total_traded_notional += trade.notional
                     audit.append({
                         "month": month, "client": mandate.client_id, "asset": trade.asset.value,
                         "status": "filled", "side": trade.side, "units": round(trade.units, 8),
@@ -135,4 +137,5 @@ class PortfolioOrchestrator:
             compliance_preventions=prevented,
             audit_log=audit,
             monthly_aum=monthly_aum,
+            total_traded_notional=total_traded_notional,
         )
