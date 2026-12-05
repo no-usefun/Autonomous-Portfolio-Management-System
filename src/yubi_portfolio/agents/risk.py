@@ -30,8 +30,21 @@ class RiskAgent:
             return False, "non-finite or non-numeric order/turnover value"
         if trade.units <= 0 or trade.price <= 0 or turnover_used < 0:
             return False, "invalid order fields"
-        market_price = prices.get(trade.asset)
-        if not _finite_number(market_price) or market_price <= 0 or market_price != trade.price:
+
+        # Validate the complete mark set and ledger before market_value() can
+        # index prices or perform arithmetic on untrusted account state.
+        for asset in Asset:
+            market_price = prices.get(asset)
+            if not _finite_number(market_price) or market_price <= 0:
+                return False, f"missing or invalid market price for {asset.value}"
+            units = portfolio.units.get(asset, 0.0)
+            if not _finite_number(units) or units < -1e-10:
+                return False, f"invalid or short position in {asset.value}"
+        if not _finite_number(portfolio.cash) or portfolio.cash < -1e-7:
+            return False, "invalid portfolio cash"
+
+        market_price = prices[trade.asset]
+        if market_price != trade.price:
             return False, "stale or invalid execution price"
 
         notional = trade.units * trade.price
