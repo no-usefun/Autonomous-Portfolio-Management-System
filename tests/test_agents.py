@@ -179,3 +179,22 @@ def test_execution_rejects_non_finite_without_mutation():
     with pytest.raises(ValueError):
         ExecutionAgent().execute(portfolio, trade)
     assert (portfolio.cash, portfolio.units) == before
+
+
+@pytest.mark.parametrize("bad_price", [math.nan, math.inf, -1.0, "invalid"])
+def test_risk_rejects_invalid_market_marks_without_raising(bad_price):
+    mandate, portfolio, prices = setup_case()
+    prices[Asset.GOLD] = bad_price
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "bad mark")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid
+    assert "market price" in reason
+
+
+def test_risk_rejects_missing_market_mark_without_raising():
+    mandate, portfolio, prices = setup_case()
+    del prices[Asset.GOLD]
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "missing mark")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid
+    assert "market price" in reason
