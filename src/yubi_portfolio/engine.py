@@ -78,8 +78,7 @@ class PortfolioOrchestrator:
 
                     try:
                         self.execution.execute(portfolio, trade)
-                        assert_portfolio_invariants(mandate, portfolio, prices)
-                    except (ValueError, RuntimeError) as exc:
+                    except ValueError as exc:
                         rejected += 1
                         audit.append({
                             "month": month, "client": mandate.client_id, "asset": trade.asset.value,
@@ -87,6 +86,9 @@ class PortfolioOrchestrator:
                         })
                         continue
 
+                    # An invariant failure is a fatal system defect, not an ordinary
+                    # rejected order. Do not catch it after the portfolio is mutated.
+                    assert_portfolio_invariants(mandate, portfolio, prices)
                     approved += 1
                     monthly_turnover[mandate.client_id] += trade.notional
                     audit.append({
