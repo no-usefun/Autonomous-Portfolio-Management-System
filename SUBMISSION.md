@@ -13,7 +13,7 @@ Build a multi-agent system to manage 50 independent client accounts over a simul
 
 At each monthly market step, the market simulator publishes prices. The allocation agent proposes target-weight rebalances, prioritizing sells before buys. The risk agent checks financial constraints and cumulative turnover. The compliance agent independently checks mandate authorization and suitability. Only orders passing both gates reach execution. A separate post-fill compliance audit checks the resulting account state. Rejections and fills are recorded in a structured audit log.
 
-The system uses deterministic, explainable rules rather than an opaque end-to-end model. Fractional units and immediate fills isolate orchestration and invariant behavior.
+The system uses deterministic, explainable rules rather than an opaque end-to-end model. Fractional units and immediate fills isolate orchestration and invariant behavior. CI verifies the one-command run and Docker build/run.
 
 ## 3. User Interface Design
 
@@ -29,9 +29,9 @@ The invariant validator checks client identity, finite non-negative cash and pos
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Measured in GitHub Actions on Python 3.12.16, Linux x86_64 (Azure runner), with 50 clients, 24 months, ₹100,000 initial capital per client and synthetic seeded market paths (seeds 41–45). Initial aggregate AUM was ₹5,000,000. Across five runs, mean final AUM was ₹5,532,687; mean simulation runtime was 0.1034 s; each run executed 3,467 trades with zero rejected trades, compliance preventions or post-fill compliance breaches. Mean gross traded notional was 1.2634× initial AUM. Mean aggregate annualized volatility was 7.74%; mean Sharpe ratio was 0.712 using a zero risk-free rate. Worst observed aggregate drawdown was 10.62%; worst client drawdown was 16.36%.
+Measured in GitHub Actions on Python 3.12.16, Linux x86_64 (Azure runner), with 50 clients, 24 months, ₹100,000 initial capital per client and synthetic seeded market paths (seeds 41–45). Initial aggregate AUM was ₹5,000,000. Across five runs, mean final AUM was ₹5,532,687; mean simulation runtime was 0.0730 s; each run executed 3,467 trades with zero rejected trades, compliance preventions or post-fill compliance breaches. Mean gross traded notional was 1.2634× initial AUM. Mean aggregate annualized volatility was 7.74%; mean Sharpe ratio was 0.712 using a zero risk-free rate. Worst observed aggregate drawdown was 10.62%; worst client drawdown was 16.36%.
 
-Gross traded notional averaged 1.2634× initial AUM across the five 50-client runs. A 10× scale check (500 clients, 24 months, seed 41) completed in 1.0281 s with 34,667 fills and zero rejected trades or executed compliance breaches. These are small-sample synthetic simulation measurements, not live-market forecasts. Sharpe and volatility use monthly aggregate AUM returns without external cash flows. Transaction costs, market impact, taxes and settlement are not modeled.
+Gross traded notional averaged 1.2634× initial AUM across the five 50-client runs. A 10× scale check (500 clients, 24 months, seed 41) completed in 0.7174 s with 34,667 fills and zero rejected trades or executed compliance breaches. These are small-sample synthetic simulation measurements, not live-market forecasts. Sharpe and volatility use monthly aggregate AUM returns without external cash flows. Transaction costs, market impact, taxes and settlement are not modeled.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
