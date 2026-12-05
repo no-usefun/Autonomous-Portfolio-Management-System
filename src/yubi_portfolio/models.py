@@ -128,3 +128,4 @@ class SimulationReport:
     final_prices: dict[Asset, float] = field(default_factory=dict)
     compliance_preventions: int = 0
     audit_log: list[dict] = field(default_factory=list)
+    monthly_aum: list[float] = field(default_factory=list)
