@@ -58,9 +58,15 @@ class ComplianceAgent:
             return ComplianceDecision(False, "post-fill invalid order side")
         if not _finite_number(trade.units) or not _finite_number(trade.price) or trade.units <= 0 or trade.price <= 0:
             return ComplianceDecision(False, "post-fill invalid order fields")
-        market_price = prices.get(trade.asset)
-        if not _finite_number(market_price) or market_price <= 0 or market_price != trade.price:
+        for asset in Asset:
+            mark = prices.get(asset)
+            if not _finite_number(mark) or mark <= 0:
+                return ComplianceDecision(False, f"post-fill missing or invalid market price for {asset.value}")
+        market_price = prices[trade.asset]
+        if market_price != trade.price:
             return ComplianceDecision(False, "post-fill stale or invalid execution price")
+        if trade.side == "BUY" and mandate.target_weights.get(trade.asset, 0.0) <= 0:
+            return ComplianceDecision(False, "executed buy breached zero-target asset restriction")
 
         for asset, units in portfolio.units.items():
             if not isinstance(asset, Asset):
