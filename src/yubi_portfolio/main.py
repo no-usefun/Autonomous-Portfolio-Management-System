@@ -21,8 +21,9 @@ def main() -> None:
         "final_aum": round(report.final_aum, 2),
         "approved_trades": report.approved_trades,
         "rejected_trades": report.rejected_trades,
-        "compliance_breaches": report.compliance_breaches,
-        "unsuitable_trades": report.unsuitable_trades,
+        "compliance_preventions": report.compliance_preventions,
+        "executed_compliance_breaches": report.compliance_breaches,
+        "unsuitable_trades_prevented": report.unsuitable_trades,
         "max_observed_drawdown": round(report.max_observed_drawdown, 6),
         "audit_events": len(report.audit_log),
     }
