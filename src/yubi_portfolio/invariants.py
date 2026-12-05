@@ -30,6 +30,7 @@ def assert_portfolio_invariants(
             raise InvariantViolation(message)
 
     require(portfolio.client_id == mandate.client_id, "portfolio/mandate identity mismatch")
+    require(all(isinstance(asset, Asset) for asset in portfolio.units), "unsupported asset key in portfolio ledger")
     require(_finite_number(portfolio.cash) and portfolio.cash >= -1e-7, "cash must be finite and non-negative")
     require(_finite_number(portfolio.peak_value) and portfolio.peak_value >= 0, "peak value must be finite and non-negative")
     for asset in Asset:
