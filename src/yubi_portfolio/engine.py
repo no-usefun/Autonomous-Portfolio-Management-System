@@ -45,6 +45,7 @@ class PortfolioOrchestrator:
         approved = rejected = actual_breaches = unsuitable = prevented = 0
         max_drawdown = 0.0
         audit: list[dict] = []
+        monthly_aum: list[float] = []
 
         for month in range(1, months + 1):
             snapshot = self.market.next(month)
@@ -114,6 +115,8 @@ class PortfolioOrchestrator:
 
                 assert_portfolio_invariants(mandate, portfolio, prices)
 
+            monthly_aum.append(sum(portfolio.market_value(prices) for portfolio in portfolios.values()))
+
         final_prices = dict(self.market.prices)
         final_values = {client_id: portfolio.market_value(final_prices) for client_id, portfolio in portfolios.items()}
         return SimulationReport(
@@ -131,4 +134,5 @@ class PortfolioOrchestrator:
             final_prices=final_prices,
             compliance_preventions=prevented,
             audit_log=audit,
+            monthly_aum=monthly_aum,
         )
