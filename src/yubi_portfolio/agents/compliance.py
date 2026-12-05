@@ -1,20 +1,35 @@
 from __future__ import annotations
 
+import math
+
 from ..models import Asset, ClientMandate, ComplianceDecision, Portfolio, Trade
 
 
 class ComplianceAgent:
-    """Independent fail-closed mandate and suitability gate."""
+    """Independent, fail-closed mandate and suitability gate."""
 
-    def review(self, mandate: ClientMandate, portfolio: Portfolio, trade: Trade, prices: dict[Asset, float]) -> ComplianceDecision:
+    def review(
+        self,
+        mandate: ClientMandate,
+        portfolio: Portfolio,
+        trade: Trade,
+        prices: dict[Asset, float],
+    ) -> ComplianceDecision:
         if trade.client_id != mandate.client_id or trade.client_id != portfolio.client_id:
             return ComplianceDecision(False, "client/mandate identity mismatch")
-        if trade.asset not in mandate.target_weights or trade.asset == Asset.CASH:
+        if not isinstance(trade.asset, Asset) or trade.asset == Asset.CASH or trade.asset not in mandate.target_weights:
             return ComplianceDecision(False, "asset is not authorized by mandate")
-        if trade.side not in {"BUY", "SELL"} or trade.units <= 0 or trade.price <= 0:
+        if trade.side not in {"BUY", "SELL"}:
+            return ComplianceDecision(False, "invalid order side")
+        if not all(math.isfinite(value) for value in (trade.units, trade.price)):
+            return ComplianceDecision(False, "non-finite order fields")
+        if trade.units <= 0 or trade.price <= 0:
             return ComplianceDecision(False, "invalid order fields")
-        if prices.get(trade.asset) != trade.price:
-            return ComplianceDecision(False, "stale or mismatched execution price")
+        market_price = prices.get(trade.asset)
+        if market_price is None or not math.isfinite(market_price) or market_price != trade.price:
+            return ComplianceDecision(False, "stale or invalid execution price")
         if trade.side == "BUY" and mandate.target_weights.get(trade.asset, 0.0) <= 0:
             return ComplianceDecision(False, "buy is unsuitable for a zero-target asset")
+        if trade.side == "SELL" and portfolio.units.get(trade.asset, 0.0) + 1e-10 < trade.units:
+            return ComplianceDecision(False, "sale exceeds client holdings")
         return ComplianceDecision(True, "mandate checks passed")
