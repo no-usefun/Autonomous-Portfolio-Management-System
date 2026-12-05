@@ -38,3 +38,15 @@ jobs:
           cache: pip
       - name: Run reproducible multi-seed benchmark
         run: make benchmark
+      - name: Verify one-command sample execution
+        run: make run
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Build production container
+        run: docker build --pull -t yubi-portfolio:ci .
+      - name: Run 50-client, 24-month container simulation
+        run: docker run --rm yubi-portfolio:ci
