@@ -216,3 +216,24 @@ def test_post_fill_audit_rejects_unknown_portfolio_ledger_key():
     decision = ComplianceAgent().audit_execution(mandate, portfolio, trade, prices)
     assert not decision.approved
     assert "asset key" in decision.reason
+
+
+def test_risk_blocks_buy_when_drawdown_limit_is_reached():
+    mandate, portfolio, prices = setup_case()
+    portfolio.cash = 8_000.0
+    portfolio.units[Asset.EQUITY] = 10.0
+    portfolio.peak_value = 20_000.0
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 1.0, 100.0, "drawdown")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid
+    assert "drawdown" in reason
+
+
+def test_risk_blocks_buy_that_exceeds_concentration_limit():
+    mandate, portfolio, prices = setup_case()
+    portfolio.cash = 5_000.0
+    portfolio.units[Asset.EQUITY] = 50.0
+    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 10.0, 100.0, "concentration")
+    valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
+    assert not valid
+    assert "concentration" in reason
