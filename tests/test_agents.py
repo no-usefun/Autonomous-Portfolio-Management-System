@@ -88,8 +88,13 @@ def test_risk_rejects_nan_and_infinite_orders():
 
 def test_risk_enforces_minimum_cash_reserve():
     mandate, portfolio, prices = setup_case()
-    # Buying this amount leaves only 2% cash, below this client's 20% floor.
-    trade = Trade(mandate.client_id, Asset.EQUITY, "BUY", 98.0, 100.0, "cash floor")
+    # Existing positions remain within the concentration ceiling. This bond
+    # purchase leaves 14% cash, below the balanced mandate's 15% cash floor,
+    # while staying below the monthly turnover limit.
+    portfolio.cash = 2_000.0
+    portfolio.units[Asset.EQUITY] = 60.0
+    portfolio.units[Asset.BONDS] = 20.0
+    trade = Trade(mandate.client_id, Asset.BONDS, "BUY", 6.0, 100.0, "cash floor")
     valid, reason = RiskAgent().validate(mandate, portfolio, trade, prices)
     assert not valid and "cash reserve" in reason
 
