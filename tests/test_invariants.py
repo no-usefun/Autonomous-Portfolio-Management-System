@@ -14,11 +14,11 @@ def test_mandate_weights_must_sum_to_one():
 
 def test_simulation_returns_actual_portfolios_that_satisfy_invariants():
     report = PortfolioOrchestrator(seed=123).run(50, 24)
+    mandates = {m.client_id: m for m in PortfolioOrchestrator.create_mandates(50)}
     assert report.final_aum > 0
     assert len(report.final_portfolios) == 50
     for client_id, portfolio in report.final_portfolios.items():
-        mandate = next(m for m in PortfolioOrchestrator.create_mandates(50) if m.client_id == client_id)
-        assert_portfolio_invariants(mandate, portfolio, report.final_prices)
+        assert_portfolio_invariants(mandates[client_id], portfolio, report.final_prices)
 
 
 def test_invalid_simulation_parameters_fail_fast():
@@ -36,15 +36,14 @@ def test_mandate_rejects_nan_weights():
         ClientMandate("C-3", "balanced", {Asset.EQUITY: math.nan, Asset.CASH: 0.2})
 
 
-def test_invariant_rejects_below_floor_cash():
+def test_invariant_rejects_negative_position():
     mandate = ClientMandate("C-4", "balanced", {
         Asset.EQUITY: 0.45, Asset.BONDS: 0.30, Asset.GOLD: 0.10, Asset.CASH: 0.15
     })
     portfolio = Portfolio("C-4", 1_000.0)
-    portfolio.cash = 10.0
-    portfolio.units[Asset.EQUITY] = 9.9
+    portfolio.units[Asset.EQUITY] = -1.0
     prices = {Asset.EQUITY: 100.0, Asset.BONDS: 100.0, Asset.GOLD: 100.0, Asset.CASH: 1.0}
-    with pytest.raises(InvariantViolation, match="minimum cash"):
+    with pytest.raises(InvariantViolation, match="short position"):
         assert_portfolio_invariants(mandate, portfolio, prices)
 
 
